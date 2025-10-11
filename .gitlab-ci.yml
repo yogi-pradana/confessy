@@ -18,6 +18,7 @@ phpunit:
     - php artisan key:generate || true
   script:
     - php artisan config:cache || true
+    - php artisan migrate:fresh --seed --force || true
     - vendor/bin/phpunit --configuration phpunit.xml --verbose
   artifacts:
     when: always
