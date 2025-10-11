@@ -1,0 +1,51 @@
+version: '3.8'
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: confessy_app:latest
+    container_name: confessy_app
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./:/var/www/html:cached
+    networks:
+      - confessy_net
+
+  web:
+    image: nginx:stable
+    container_name: confessy_web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./:/var/www/html:ro
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+    depends_on:
+      - app
+    networks:
+      - confessy_net
+
+  db:
+    image: mysql:8.0
+    container_name: confessy_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: confessy
+      MYSQL_USER: confessy
+      MYSQL_PASSWORD: secret
+    ports:
+      - "3306:3306"
+    volumes:
+      - dbdata:/var/lib/mysql
+    networks:
+      - confessy_net
+
+networks:
+  confessy_net:
+    driver: bridge
+
+volumes:
+  dbdata:
