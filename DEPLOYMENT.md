@@ -29,3 +29,18 @@ Notes and caveats:
 - This is a simple rsync-based deployment. For zero-downtime deploys or more advanced workflows consider using a tool like Envoy, Deployer, or container-based deploys.
 - The `rsync` excludes `vendor` and `node_modules` so Composer and npm should be installed/run on the server or use built assets/artifact strategies.
 - Adjust the post-deploy SSH command (migrate, queue:restart, etc.) to your needs.
+
+Troubleshooting common errors
+-----------------------------
+
+- "ssh: Could not resolve hostname : Name does not resolve" or rsync showing "connection unexpectedly closed":
+   - This usually means `DEPLOY_HOST` is empty or incorrect in your GitLab CI variables. The deploy job attempts to run `rsync` to `$DEPLOY_USER@$DEPLOY_HOST` — if `DEPLOY_HOST` is blank the command becomes `rsync ... user@:$DEPLOY_PATH` which causes the error you saw.
+   - Verify in your project's Settings → CI / CD → Variables that `DEPLOY_HOST` is set to a resolvable hostname or IP address (for example `1.2.3.4` or `example.com`). Do not include protocols (no `http://`) and do not add surrounding quotes.
+   - Ensure `SSH_PRIVATE_KEY`, `DEPLOY_USER`, and `DEPLOY_PATH` are also set. The CI job will now fail early with a clear error if any required variable is missing.
+
+- DNS or firewall block errors:
+   - If `DEPLOY_HOST` is a hostname, ensure the GitLab runner can resolve it (try nslookup/dig from the runner host). If it cannot, either use the server IP address or fix DNS settings.
+   - If name resolution works but SSH fails, check that the runner has network access to the server's SSH port (22) and that the server's firewall allows the runner's IP.
+
+- ssh-keyscan warnings:
+   - The CI job uses `ssh-keyscan` to add the host key to `known_hosts`. If that step fails, the job will continue but you'll see a warning. If your server blocks port 22 you may need to run ssh-keyscan from a machine that can reach the server and paste the host key into the CI variable `KNOWN_HOSTS` and modify the CI script to use it.
