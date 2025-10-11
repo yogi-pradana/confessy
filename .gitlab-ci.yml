@@ -34,8 +34,25 @@ phpunit:
     touch /tmp/database.sqlite || true
     echo '--- CI DEBUG: sqlite file details ---'
     ls -la /tmp/database.sqlite || true
+    # Run migrations and capture exit code
     php artisan migrate:fresh --seed --force
-    vendor/bin/phpunit --configuration phpunit.xml
+    MIGRATE_RC=$?
+    echo "MIGRATE RC=$MIGRATE_RC"
+
+    # Run phpunit and capture exit code
+    vendor/bin/phpunit --configuration phpunit.xml || true
+    PHPUNIT_RC=$?
+    echo "PHPUNIT RC=$PHPUNIT_RC"
+
+    # Exit with non-zero if any of the steps failed (preserve exit codes)
+    if [ "$MIGRATE_RC" -ne 0 ]; then
+      echo "Migrations failed with code $MIGRATE_RC"
+      exit $MIGRATE_RC
+    fi
+    if [ "$PHPUNIT_RC" -ne 0 ]; then
+      echo "PHPUnit failed with code $PHPUNIT_RC"
+      exit $PHPUNIT_RC
+    fi
   artifacts:
     when: always
     paths:
