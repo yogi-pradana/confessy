@@ -18,7 +18,7 @@ services:
     container_name: confessy_web
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "8081:80"
     volumes:
       - ./:/var/www/html:ro
       - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
