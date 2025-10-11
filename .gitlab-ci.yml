@@ -1,5 +1,6 @@
 stages:
   - test
+  - deploy
 
 phpunit:
   image: php:8.2
@@ -58,6 +59,30 @@ phpunit:
     paths:
       - storage/logs/
     expire_in: 1 hour
+
+deploy_production:
+  image: alpine:3.18
+  stage: deploy
+  only:
+    - main
+  before_script:
+    - apk add --no-cache openssh-client rsync bash
+    # setup ssh key from CI variable
+    - mkdir -p ~/.ssh
+    - echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts || true
+  script: |
+    echo "Starting deploy to $DEPLOY_HOST"
+    rsync -avz --delete --exclude='.git' --exclude='vendor' --exclude='node_modules' ./ $DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH
+    # optional post-deploy commands via ssh
+    ssh $DEPLOY_USER@$DEPLOY_HOST "cd $DEPLOY_PATH && php artisan migrate --force || true && php artisan cache:clear || true"
+  environment:
+    name: production
+    url: $DEPLOY_URL
+  when: on_success
+  dependencies:
+    - phpunit
 
 # Optional node job (uncomment if you use frontend tests)
 # node_tests:
