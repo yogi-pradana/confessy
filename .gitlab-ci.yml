@@ -34,8 +34,8 @@ phpunit:
     touch /tmp/database.sqlite || true
     echo '--- CI DEBUG: sqlite file details ---'
     ls -la /tmp/database.sqlite || true
-  php artisan migrate:fresh --seed --force
-  vendor/bin/phpunit --configuration phpunit.xml
+    php artisan migrate:fresh --seed --force
+    vendor/bin/phpunit --configuration phpunit.xml
   artifacts:
     when: always
     paths:
