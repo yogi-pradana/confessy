@@ -17,25 +17,25 @@ phpunit:
     - composer install --no-interaction --prefer-dist --optimize-autoloader
     - cp .env.example .env || true
     - php artisan key:generate || true
-  script:
-  - php artisan config:clear || true
-  - touch /tmp/database.sqlite || true
-  # Helpful debug info for CI failures
-  - echo "--- CI DEBUG: php version ---"
-  - php -v
-  - echo "--- CI DEBUG: loaded php modules ---"
-  - php -m
-  - echo "--- CI DEBUG: php pdo drivers ---"
-  - php -r "print_r(PDO::getAvailableDrivers());"
-  - echo "--- CI DEBUG: env ---"
-  - php -r "foreach(getenv() as $k=>$v) { echo "$k=$v\n"; }"
-  - echo "--- CI DEBUG: list /tmp ---"
-  - ls -la /tmp || true
-  - touch /tmp/database.sqlite || true
-  - echo "--- CI DEBUG: sqlite file details ---"
-  - ls -la /tmp/database.sqlite || true
-  - php artisan migrate:fresh --seed --force
-  - vendor/bin/phpunit --configuration phpunit.xml --verbose
+  script: |
+    php artisan config:clear || true
+    touch /tmp/database.sqlite || true
+    # Helpful debug info for CI failures
+    echo '--- CI DEBUG: php version ---'
+    php -v
+    echo '--- CI DEBUG: loaded php modules ---'
+    php -m
+    echo '--- CI DEBUG: php pdo drivers ---'
+    php -r 'print_r(PDO::getAvailableDrivers());'
+    echo '--- CI DEBUG: env ---'
+    php -r 'foreach(getenv() as $k=>$v) { echo "$k=$v\n"; }'
+    echo '--- CI DEBUG: list /tmp ---'
+    ls -la /tmp || true
+    touch /tmp/database.sqlite || true
+    echo '--- CI DEBUG: sqlite file details ---'
+    ls -la /tmp/database.sqlite || true
+    php artisan migrate:fresh --seed --force
+    vendor/bin/phpunit --configuration phpunit.xml --verbose
   artifacts:
     when: always
     paths:
