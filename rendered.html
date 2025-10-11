@@ -1,0 +1,22 @@
+﻿
+   Illuminate\View\ViewException 
+
+  Vite manifest not found at: D:\SEMESTER 5\KONTRUKSI DAN EVOLUSI PERANGKAT LUNAK\confessy\public\build/manifest.json (View: D:\SEMESTER 5\KONTRUKSI DAN EVOLUSI PERANGKAT LUNAK\confessy\resources\views\layouts\app.blade.php) (View: D:\SEMESTER 5\KONTRUKSI DAN EVOLUSI PERANGKAT LUNAK\confessy\resources\views\layouts\app.blade.php)
+
+  at vendor\laravel\framework\src\Illuminate\Foundation\Vite.php:935
+    931Γûò         $path = $this->manifestPath($buildDirectory);
+    932Γûò 
+    933Γûò         if (! isset(static::$manifests[$path])) {
+    934Γûò             if (! is_file($path)) {
+  Γ₧£ 935Γûò                 throw new ViteManifestNotFoundException("Vite manifest not found at: $path");
+    936Γûò             }
+    937Γûò 
+    938Γûò             static::$manifests[$path] = json_decode(file_get_contents($path), true);
+    939Γûò         }
+
+  1   vendor\laravel\framework\src\Illuminate\View\Engines\PhpEngine.php:59
+      Illuminate\View\Engines\CompilerEngine::handleViewException(Object(Illuminate\View\ViewException))
+
+  2   vendor\laravel\framework\src\Illuminate\Foundation\Vite.php:935
+      Illuminate\View\ViewException::("Vite manifest not found at: D:\SEMESTER 5\KONTRUKSI DAN EVOLUSI PERANGKAT LUNAK\confessy\public\build/manifest.json (View: D:\SEMESTER 5\KONTRUKSI DAN EVOLUSI PERANGKAT LUNAK\confessy\resources\views\layouts\app.blade.php)")
+

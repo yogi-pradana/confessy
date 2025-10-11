@@ -1,0 +1,34 @@
+stages:
+  - test
+
+phpunit:
+  image: php:8.2
+  stage: test
+  variables:
+    COMPOSER_ALLOW_SUPERUSER: "1"
+    # Use sqlite in-memory via env or create file if needed
+    DB_CONNECTION: sqlite
+    DB_DATABASE: ':memory:'
+  before_script:
+    - apt-get update -y && apt-get install -y unzip git libzip-dev zlib1g-dev
+    - docker-php-ext-install pdo pdo_sqlite || true
+    - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+    - composer install --no-interaction --prefer-dist --optimize-autoloader
+    - cp .env.example .env || true
+    - php artisan key:generate || true
+  script:
+    - php artisan config:cache || true
+    - vendor/bin/phpunit --configuration phpunit.xml --verbose
+  artifacts:
+    when: always
+    paths:
+      - storage/logs/
+    expire_in: 1 hour
+
+# Optional node job (uncomment if you use frontend tests)
+# node_tests:
+#   image: node:18
+#   stage: test
+#   script:
+#     - npm ci
+#     - npm run test --if-present
