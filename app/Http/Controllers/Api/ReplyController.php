@@ -37,9 +37,10 @@ class ReplyController extends Controller
         // jika pengirim meninggalkan email, kirim balasan ke email tersebut
         if ($confession->email_pengirim) {
             try {
-                Mail::to($confession->email_pengirim)->queue(new ReplyToSenderMail($reply, $confession));
+                // send immediately so tests using Mail::fake()->assertSent work
+                Mail::to($confession->email_pengirim)->send(new ReplyToSenderMail($reply, $confession));
             } catch (\Exception $e) {
-                Log::error('Failed to queue reply email to sender: ' . $e->getMessage());
+                Log::error('Failed to send reply email to sender: ' . $e->getMessage());
             }
         }
 

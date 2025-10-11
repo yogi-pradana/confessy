@@ -6,9 +6,10 @@ phpunit:
   stage: test
   variables:
     COMPOSER_ALLOW_SUPERUSER: "1"
-    # Use sqlite in-memory via env or create file if needed
+    # Use sqlite file in /tmp for CI to avoid in-memory differences
     DB_CONNECTION: sqlite
-    DB_DATABASE: ':memory:'
+    DB_DATABASE: /tmp/database.sqlite
+    APP_ENV: testing
   before_script:
     - apt-get update -y && apt-get install -y unzip git libzip-dev zlib1g-dev
     - docker-php-ext-install pdo pdo_sqlite || true
@@ -17,8 +18,9 @@ phpunit:
     - cp .env.example .env || true
     - php artisan key:generate || true
   script:
-    - php artisan config:cache || true
-    - php artisan migrate:fresh --seed --force || true
+  - php artisan config:clear || true
+  - touch /tmp/database.sqlite || true
+  - php artisan migrate:fresh --seed --force
     - vendor/bin/phpunit --configuration phpunit.xml --verbose
   artifacts:
     when: always
