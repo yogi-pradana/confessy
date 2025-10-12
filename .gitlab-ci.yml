@@ -69,9 +69,9 @@ deploy_production:
     - apk add --no-cache openssh-client rsync bash
     - mkdir -p ~/.ssh
     # If an SSH_PRIVATE_KEY_B64 is provided (base64 encoded private key), decode it; otherwise use SSH_PRIVATE_KEY
-    - 'if [ -n "$SSH_PRIVATE_KEY_B64" ]; then echo "$SSH_PRIVATE_KEY_B64" | base64 -d > ~/.ssh/id_rsa; elif [ -n "$SSH_PRIVATE_KEY" ]; then echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa; fi'
-    - chmod 600 ~/.ssh/id_rsa
-    - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts || true
+  - 'if [ -n "$SSH_PRIVATE_KEY_B64" ]; then echo "$SSH_PRIVATE_KEY_B64" | base64 -d > ~/.ssh/id_rsa; elif [ -n "$SSH_PRIVATE_KEY" ]; then echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa; fi'
+  - 'if [ -f ~/.ssh/id_rsa ]; then chmod 600 ~/.ssh/id_rsa; else echo "No SSH private key found; continuing to checks in job script"; fi'
+  - 'if [ -n "$DEPLOY_HOST" ]; then ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts || echo "ssh-keyscan failed for $DEPLOY_HOST"; else echo "DEPLOY_HOST not set; skipping ssh-keyscan"; fi'
   script: |
     echo "Starting deploy to '$DEPLOY_USER@$DEPLOY_HOST' (path: $DEPLOY_PATH)"
     # Validate required CI variables early and print helpful diagnostics
