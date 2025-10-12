@@ -97,7 +97,7 @@ build_assets:
 # End of CI config: removed deploy step per request; pipeline will run tests and build artifacts only
 stages:
   - test
-  - deploy
+  - build
 
 phpunit:
   image: php:8.2
@@ -157,55 +157,38 @@ phpunit:
       - storage/logs/
     expire_in: 1 hour
 
-deploy_production:
-  image: alpine:3.18
-  stage: deploy
-  only:
-    - main
+build_php:
+  image: php:8.2
+  stage: build
+  needs: [phpunit]
+  variables:
+    COMPOSER_ALLOW_SUPERUSER: "1"
   before_script:
-    - apk add --no-cache openssh-client rsync bash
-    - mkdir -p ~/.ssh
-    # If an SSH_PRIVATE_KEY_B64 is provided (base64 encoded private key), decode it; otherwise use SSH_PRIVATE_KEY
-    - 'if [ -n "$SSH_PRIVATE_KEY_B64" ]; then echo "$SSH_PRIVATE_KEY_B64" | base64 -d > ~/.ssh/id_rsa; elif [ -n "$SSH_PRIVATE_KEY" ]; then echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa; fi'
-    - 'if [ -f ~/.ssh/id_rsa ]; then chmod 600 ~/.ssh/id_rsa; else echo "No SSH private key found; continuing to checks in job script"; fi'
-    - 'if [ -n "$DEPLOY_HOST" ]; then ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts || echo "ssh-keyscan failed for $DEPLOY_HOST"; else echo "DEPLOY_HOST not set; skipping ssh-keyscan"; fi'
-  script: |
-    echo "Starting deploy to '$DEPLOY_USER@$DEPLOY_HOST' (path: $DEPLOY_PATH)"
-    # Validate required CI variables early and print helpful diagnostics
-    echo "CI deploy variables check:"
-    if [ -z "$SSH_PRIVATE_KEY" ] && [ -z "$SSH_PRIVATE_KEY_B64" ]; then echo "ERROR: SSH_PRIVATE_KEY or SSH_PRIVATE_KEY_B64 is not set. Set it in Settings → CI / CD → Variables."; exit 2; fi
-    if [ -z "$DEPLOY_HOST" ]; then echo "ERROR: DEPLOY_HOST is not set. Example: 1.2.3.4 or example.com"; exit 2; fi
-    if [ -z "$DEPLOY_USER" ]; then echo "ERROR: DEPLOY_USER is not set. Example: deployer or www-data"; exit 2; fi
-    if [ -z "$DEPLOY_PATH" ]; then echo "ERROR: DEPLOY_PATH is not set. Example: /var/www/confessy"; exit 2; fi
+    - apt-get update -y && apt-get install -y unzip git libzip-dev zlib1g-dev
+    - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+  script:
+    - composer install --no-interaction --prefer-dist --optimize-autoloader
+    - php artisan config:cache || true
+  artifacts:
+    when: on_success
+    paths:
+      - vendor/
+    expire_in: 1 day
 
-    # Double-check we can resolve the host before attempting rsync
-    echo "Resolving host: $DEPLOY_HOST"
-    nslookup_result=$(nslookup "$DEPLOY_HOST" 2>&1 || true)
-    echo "$nslookup_result"
-    if echo "$nslookup_result" | grep -qi "can't find\|no answer\|Name or service not known\|NXDOMAIN\|server can't find"; then
-      echo "ERROR: Could not resolve DEPLOY_HOST: $DEPLOY_HOST. Check DEPLOY_HOST CI variable and DNS.";
-      exit 3;
-    fi
+build_assets:
+  image: node:18
+  stage: build
+  needs: [phpunit]
+  cache:
+    paths:
+      - node_modules/
+  script:
+    - npm ci
+    - npm run build --if-present
+  artifacts:
+    when: on_success
+    paths:
+      - public/build/
+    expire_in: 1 day
 
-    rsync -avz --delete --exclude='.git' --exclude='vendor' --exclude='node_modules' ./ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH"
-    RSYNC_RC=$?
-    if [ $RSYNC_RC -ne 0 ]; then
-      echo "ERROR: rsync failed with exit code $RSYNC_RC";
-      exit $RSYNC_RC;
-    fi
-    # optional post-deploy commands via ssh
-    ssh "$DEPLOY_USER@$DEPLOY_HOST" "cd $DEPLOY_PATH && php artisan migrate --force || true && php artisan cache:clear || true"
-  environment:
-    name: production
-    url: $DEPLOY_URL
-  when: on_success
-  dependencies:
-    - phpunit
-
-# Optional node job (uncomment if you use frontend tests)
-# node_tests:
-#   image: node:18
-#   stage: test
-#   script:
-#     - npm ci
-#     - npm run test --if-present
+# End of CI config: removed deploy step per request; pipeline will run tests and build artifacts only
