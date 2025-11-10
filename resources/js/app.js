@@ -98,7 +98,9 @@ async function fetchConfessions() {
 	try {
 		const res = await api.get('/confessions');
 		console.debug('fetchConfessions response:', res);
-		const confessions = Array.isArray(res.data) ? res.data : (Array.isArray(res.data && res.data.data) ? res.data.data : []);
+		let confessions = Array.isArray(res.data) ? res.data : (Array.isArray(res.data && res.data.data) ? res.data.data : []);
+		// Remove confessions that are already favorited so they appear only in Favorites
+		try { confessions = confessions.filter(c => !c.favorited); } catch (e) { /* if favorited flag missing, leave as-is */ }
 		if (!confessions || confessions.length === 0) {
 			list.innerHTML = '<p class="text-sm text-gray-500">No confessions yet.</p>';
 			return;
@@ -199,6 +201,7 @@ function onReplyClick(e) {
 	el('#reply-confession-text').textContent = 'Replying to confession #' + id;
 	modal.classList.remove('hidden');
 	modal.classList.add('flex');
+	try { document.body.classList.add('page-dim'); } catch (e) {}
 }
 
 function onFavClick(e) {
@@ -206,22 +209,137 @@ function onFavClick(e) {
 	api.post(`/confessions/${id}/favorite`).then(() => { fetchConfessions(); fetchFavorites(); }).catch(err => console.error(err));
 }
 
-function onDeleteClick(e) {
-	const id = e.currentTarget.dataset.id;
-	if (!confirm('Are you sure you want to delete this confession?')) return;
-	api.delete(`/confessions/${id}`).then(() => {
-		fetchConfessions();
-		fetchFavorites();
-	}).catch(err => {
-		console.error(err);
-		alert('Failed to delete confession');
+// showConfirmModal: display the styled confirm modal and return a Promise<boolean>
+function showConfirmModal(message, title = 'Konfirmasi') {
+	return new Promise((resolve) => {
+		const modal = el('#confirmModal');
+		const textEl = el('#confirmModalText');
+		const titleEl = el('#confirmModalTitle');
+		const closeBtn = el('#confirmModalClose');
+		const cancelBtn = el('#confirmModalCancel');
+		const okBtn = el('#confirmModalOk');
+
+		if (!modal) {
+			// fallback to native confirm when modal not present
+			resolve(window.confirm(message));
+			return;
+		}
+
+		if (titleEl) titleEl.textContent = title;
+		if (textEl) textEl.textContent = message;
+
+		function cleanup() {
+			modal.classList.add('hidden');
+			try { document.body.classList.remove('page-dim'); } catch (e) {}
+			if (okBtn) okBtn.removeEventListener('click', handleOk);
+			if (cancelBtn) cancelBtn.removeEventListener('click', handleCancel);
+			if (closeBtn) closeBtn.removeEventListener('click', handleCancel);
+		}
+
+		function handleOk() { cleanup(); resolve(true); }
+		function handleCancel() { cleanup(); resolve(false); }
+
+		if (okBtn) okBtn.addEventListener('click', handleOk, { once: true });
+		if (cancelBtn) cancelBtn.addEventListener('click', handleCancel, { once: true });
+		if (closeBtn) closeBtn.addEventListener('click', handleCancel, { once: true });
+
+		modal.classList.remove('hidden');
+		try { document.body.classList.add('page-dim'); } catch (e) {}
 	});
 }
 
+async function onDeleteClick(e) {
+	const id = e.currentTarget.dataset.id;
+	const confirmed = await showConfirmModal('Are you sure you want to delete this confession?');
+	if (!confirmed) return;
+	try {
+		await api.delete(`/confessions/${id}`);
+		fetchConfessions();
+		fetchFavorites();
+
+		// show delete success modal
+		try {
+			const modal = el('#deleteSuccessModal');
+			const closeBtn = el('#deleteSuccessClose');
+			const okBtn = el('#deleteSuccessOk');
+			const textEl = el('#deleteSuccessText');
+			if (textEl) textEl.textContent = 'Pesan berhasil dihapus.';
+			if (modal) {
+					modal.classList.remove('hidden');
+					try { document.body.classList.add('page-dim'); } catch (e) {}
+					function hide() { modal.classList.add('hidden'); try { document.body.classList.remove('page-dim'); } catch (e) {} }
+				if (closeBtn) closeBtn.addEventListener('click', hide);
+				if (okBtn) okBtn.addEventListener('click', hide);
+				// auto-hide after ~2 seconds (no OK press required)
+				setTimeout(hide, 2000);
+			}
+		} catch (e) { console.debug('Failed to show delete success modal', e); }
+
+	} catch (err) {
+		console.error(err);
+		try {
+			if (err && err.response && err.response.data && err.response.data.message) {
+				alert('Failed to delete confession: ' + err.response.data.message);
+			} else {
+				alert('Failed to delete confession');
+			}
+		} catch (e) { console.error('Error reporting delete failure', e); }
+	}
+}
+
 el('#refresh-btn')?.addEventListener('click', fetchConfessions);
+el('#delete-all-btn')?.addEventListener('click', async () => {
+	const confirmedAll = await showConfirmModal('Are you sure you want to delete ALL confessions? This action cannot be undone.', 'Konfirmasi - Delete All');
+	if (!confirmedAll) return;
+	const btn = el('#delete-all-btn');
+	try {
+		if (btn) { btn.setAttribute('disabled', 'disabled'); btn.textContent = 'Deleting...'; }
+		const res = await api.get('/confessions');
+		const confessions = Array.isArray(res.data) ? res.data : (Array.isArray(res.data && res.data.data) ? res.data.data : []);
+		if (!confessions || confessions.length === 0) {
+			alert('No confessions to delete');
+			return;
+		}
+		const ids = confessions.map(c => c.id).filter(Boolean);
+		// perform delete requests in parallel but settle all
+		const results = await Promise.allSettled(ids.map(id => api.delete(`/confessions/${id}`)));
+		const successCount = results.filter(r => r.status === 'fulfilled').length;
+
+		fetchConfessions();
+		fetchFavorites();
+
+		// show delete success modal with summary
+		try {
+			const modal = el('#deleteSuccessModal');
+			const closeBtn = el('#deleteSuccessClose');
+			const okBtn = el('#deleteSuccessOk');
+			const textEl = el('#deleteSuccessText');
+			if (textEl) textEl.textContent = `${successCount} of ${ids.length} confessions deleted.`;
+			if (modal) {
+				modal.classList.remove('hidden');
+				function hide() { modal.classList.add('hidden'); }
+				if (closeBtn) closeBtn.addEventListener('click', hide);
+				if (okBtn) okBtn.addEventListener('click', hide);
+				// auto-hide after ~2 seconds (no OK press required)
+				setTimeout(hide, 2000);
+			}
+		} catch (e) { console.debug('Failed to show bulk delete modal', e); }
+
+		if (successCount < ids.length) {
+			alert(`Some deletions failed: ${ids.length - successCount} failed.`);
+		}
+
+	} catch (err) {
+		console.error(err);
+		alert('Failed to delete confessions');
+	} finally {
+		if (btn) { btn.removeAttribute('disabled'); btn.textContent = 'Delete all confessions'; }
+	}
+});
 el('#reply-cancel')?.addEventListener('click', () => {
 	el('#reply-modal').classList.add('hidden');
 	el('#reply-modal').classList.remove('flex');
+	try { document.body.classList.remove('page-dim'); } catch (e) {}
 });
 
 el('#reply-send')?.addEventListener('click', async () => {
@@ -233,10 +351,33 @@ el('#reply-send')?.addEventListener('click', async () => {
 		el('#reply-modal').classList.remove('flex');
 		el('#reply-input').value = '';
 		fetchConfessions();
-		alert('Reply sent');
+		// show success modal (dashboard) similar to anonymous submit flow
+		try {
+			const modal = el('#replySuccessModal');
+			const closeBtn = el('#replySuccessClose');
+			const okBtn = el('#replySuccessOk');
+			if (modal) {
+				modal.classList.remove('hidden');
+				try { document.body.classList.add('page-dim'); } catch (e) {}
+				// attach handlers (safe to attach multiple times; they only hide)
+				function hide() { modal.classList.add('hidden'); try { document.body.classList.remove('page-dim'); } catch (e) {} }
+				if (closeBtn) closeBtn.addEventListener('click', hide);
+				if (okBtn) okBtn.addEventListener('click', hide);
+				// auto-hide after ~2 seconds (no OK press required)
+				setTimeout(hide, 2000);
+			}
+		} catch (e) { console.debug('Failed to show reply success modal', e); alert('Reply sent'); }
 	} catch (err) {
 		console.error(err);
-		alert('Failed to send reply');
+		// show a lightweight failure feedback; leave alert as fallback
+		try {
+			// if desired we could show a specific error modal; for now show a small window.prompt fallback
+			if (err && err.response && err.response.data && err.response.data.message) {
+				alert('Failed to send reply: ' + err.response.data.message);
+			} else {
+				alert('Failed to send reply');
+			}
+		} catch (e) { console.error('Error reporting failure', e); }
 	}
 });
 

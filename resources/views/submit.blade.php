@@ -45,22 +45,25 @@
     </div>
   </div>
 
+  <style>
+    /* Dim the whole page by reducing brightness when a modal is open */
+  .page-dim { filter: brightness(0.60); transition: filter 0.18s ease; }
+  .modal-card { box-shadow: 0 12px 30px rgba(2,6,23,0.18); border: 1px solid rgba(2,6,23,0.06); }
+  </style>
+
   <!-- Success modal -->
-  <div id="successModal" class="fixed inset-0 flex items-center justify-center bg-black bg-opacity-40 hidden">
-    <div class="bg-white rounded-lg p-6 w-full max-w-md text-[#07203b]">
+  <div id="successModal" class="fixed inset-0 flex items-center justify-center bg-transparent hidden">
+    <div class="bg-white rounded-lg p-6 w-full max-w-md text-[#07203b] modal-card">
       <div class="flex justify-between items-start">
         <h3 class="text-lg font-semibold">Terima kasih!</h3>
-        <button id="successClose" class="text-gray-500 hover:text-gray-700">&times;</button>
       </div>
       <p class="mt-4">Confession berhasil terkirim.</p>
-      <div class="mt-4 text-right">
-        <button id="successOk" class="px-4 py-2 bg-[#07203b] text-white rounded">OK</button>
-      </div>
     </div>
   </div>
 
   {{-- recipient data for JS (avoid inline Blade JSON inside script) --}}
-  <div id="recipient-data" style="display:none" data-json="{{ e(json_encode($recipient ?? null, JSON_UNESCAPED_UNICODE)) }}"></div>
+  {{-- Use single-quoted JSON to avoid HTML entity encoding issues when parsing in JS --}}
+  <div id="recipient-data" style="display:none" data-json='@json($recipient ?? null)'></div>
 
   <script>
     (function(){
@@ -83,15 +86,33 @@
       const base = apiBase.startsWith('http') ? apiBase.replace(/\/$/, '') : (origin + (apiBase.startsWith('/') ? apiBase : ('/' + apiBase))).replace(/\/$/, '');
 
       const recipientEl = document.getElementById('recipient-data');
-      const recipient = recipientEl && recipientEl.dataset && recipientEl.dataset.json ? JSON.parse(recipientEl.dataset.json) : null;
+      let recipient = null;
+      if (recipientEl && recipientEl.dataset && typeof recipientEl.dataset.json === 'string' && recipientEl.dataset.json.length) {
+        try {
+          recipient = JSON.parse(recipientEl.dataset.json);
+        } catch (e) {
+          console.warn('Failed to parse recipient-data JSON, falling back to null', e, recipientEl.dataset.json);
+          recipient = null;
+        }
+      }
       const form = document.getElementById('submitForm');
       const feedback = document.getElementById('feedback');
       const sendBtn = document.getElementById('sendBtn');
 
       // named handler so we can attach to both submit event and button click
       async function handleSubmitEvent(e) {
+        // prevent double submission: if already sending, ignore subsequent calls
+        if (handleSubmitEvent._running) {
+          console.debug('Submission ignored because a send is in progress');
+          if (e && typeof e.preventDefault === 'function') e.preventDefault();
+          return;
+        }
+        handleSubmitEvent._running = true;
+
         if (e && typeof e.preventDefault === 'function') e.preventDefault();
         feedback.textContent = 'Sending...';
+        // disable send button to give visual feedback and avoid duplicate clicks
+        try { if (sendBtn) sendBtn.setAttribute('disabled', 'disabled'); } catch (err) {}
         const data = Object.fromEntries(new FormData(form));
 
         // If recipient id not injected server-side, attempt to parse slug from URL
@@ -127,8 +148,12 @@
           let body = null;
           try { body = JSON.parse(text); } catch (e) { body = text; }
 
-          // Show debug panel with endpoint/payload/response
-          document.getElementById('debugPanel').style.display = 'block';
+          // Show debug panel with endpoint/payload/response only when debug mode enabled
+          try {
+            if (window.location.search && window.location.search.indexOf('debug=1') !== -1) {
+              document.getElementById('debugPanel').style.display = 'block';
+            }
+          } catch (e) { /* ignore */ }
           document.getElementById('dbg-endpoint').textContent = endpoint;
           document.getElementById('dbg-payload').textContent = JSON.stringify(payload, null, 2);
           document.getElementById('dbg-status').textContent = res.status;
@@ -146,12 +171,14 @@
             const okBtn = document.getElementById('successOk');
             if (modal) {
               modal.classList.remove('hidden');
+              // dim the page (instead of using a dark overlay)
+              try { document.body.classList.add('page-dim'); } catch (e) {}
               // attach close handlers
-              function hideModal() { modal.classList.add('hidden'); }
+              function hideModal() { modal.classList.add('hidden'); try { document.body.classList.remove('page-dim'); } catch (e) {} }
               if (closeBtn) closeBtn.addEventListener('click', hideModal);
               if (okBtn) okBtn.addEventListener('click', hideModal);
-              // auto-hide after 4 seconds
-              setTimeout(hideModal, 4000);
+              // auto-hide after ~2 seconds (no OK press required)
+              setTimeout(hideModal, 2000);
             }
           } else {
             console.error('Confession failed', res.status, body, { endpoint, payload });
@@ -167,6 +194,10 @@
         } catch (err) {
           console.error(err);
           feedback.textContent = 'Network error';
+        } finally {
+          // re-enable sending
+          handleSubmitEvent._running = false;
+          try { if (sendBtn) sendBtn.removeAttribute('disabled'); } catch (err) {}
         }
       }
 
