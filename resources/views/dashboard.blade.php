@@ -1,44 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <section class="col-span-2 bg-white rounded p-6 text-[#07203b]">
-      <h2 class="text-2xl font-semibold mb-4">Confessions</h2>
-      <div id="confessions-list">
-        <!-- confessions injected by JS -->
-      </div>
-    </section>
-
-    <aside class="bg-white rounded p-6 text-[#07203b]">
-      <h3 class="text-lg font-medium mb-3">Quick Actions</h3>
-      <button id="refresh-btn" class="w-full bg-[#06263a] text-white py-2 rounded mb-3">Refresh</button>
-      <button id="delete-all-btn" class="w-full bg-red-600 text-white py-2 rounded mb-3">Delete all confessions</button>
-      <form method="GET" action="{{ url('/logout') }}">
-        <button type="submit" class="w-full bg-red-600 text-white py-2 rounded">Logout</button>
-      </form>
-      <div id="share-block" class="mt-3 p-3 border rounded bg-gray-50 text-sm text-[#07203b] hidden">
-        <div class="mb-2 font-medium">Share link</div>
-        <div class="flex flex-col gap-2">
-          <input id="shareUrl" readonly class="w-full px-2 py-1 border rounded bg-white text-sm" value="" />
-          <div class="flex gap-2">
-            <button id="copyShare" class="px-3 py-1 bg-[#06263a] text-white rounded">Copy</button>
-            <a id="shareLink" class="px-3 py-1 bg-white border rounded text-[#06263a] hidden" href="#" target="_blank" rel="noopener">Open</a>
-          </div>
-        </div>
-        <p class="text-xs text-gray-500 mt-2">Bagikan link ini agar orang lain bisa mengirim confession untuk Anda secara anonim.</p>
-      </div>
-    </aside>
-  </div>
-
-  <!-- Favorites box (full width under Confessions and Quick Actions) -->
-  <div class="mt-6">
-    <div class="bg-white rounded p-6 text-[#07203b]">
-      <h2 class="text-2xl font-semibold mb-4">Favorites</h2>
-      <div id="favorites-list">
-        <p class="text-sm text-gray-500">No favorites yet.</p>
-      </div>
-    </div>
-  </div>
+  <div id="vue-app"></div>
 
   <!-- Reply modal -->
   <div id="reply-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center">
@@ -100,6 +63,8 @@
        data-json="{{ e(json_encode([
          'apiBase' => url('/api'),
          'userId' => auth()->id(),
+         'shareSlug' => optional(auth()->user())->share_slug,
+         'confessions' => isset($initialConfessions) ? $initialConfessions : null,
        ], JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE)) }}"></div>
   <script>
     document.addEventListener('DOMContentLoaded', function(){

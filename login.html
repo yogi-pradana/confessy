@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Confesy</title>
+  <meta name="csrf-token" content="jGKkHHiCw5tegMwI33ucnWfjJymSg4l4AEOPg6D5" />
+  <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
+  <script type="module" src="http://[::1]:5175/@vite/client"></script><link rel="stylesheet" href="http://[::1]:5175/resources/css/app.css" /><script type="module" src="http://[::1]:5175/resources/js/app.js"></script><script type="module" src="http://[::1]:5175/resources/js/vue/main.js"></script></head>
+<body class="bg-white text-[#0b1220] font-sans">
+  <div id="app" class="min-h-screen bg-[#07203b] text-white">
+    <nav class="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="text-xl font-semibold">Confesy</div>
+      <div>
+        <span id="navUserName" class="text-xl font-semibold"></span>
+      </div>
+    </nav>
+
+    <main class="max-w-5xl mx-auto p-6">
+        <div id="vue-app"></div>
+
+  <!-- Favorites box (full width under Confessions and Quick Actions) -->
+  <div class="mt-6">
+    <div class="bg-white rounded p-6 text-[#07203b]">
+      <h2 class="text-2xl font-semibold mb-4">Favorites</h2>
+      <div id="favorites-list">
+        <p class="text-sm text-gray-500">No favorites yet.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reply modal -->
+  <div id="reply-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center">
+    <div class="bg-white text-[#07203b] rounded p-6 w-full max-w-lg modal-card">
+      <h4 class="font-semibold mb-2">Reply</h4>
+      <p id="reply-confession-text" class="text-sm mb-3"></p>
+      <textarea id="reply-input" class="w-full border rounded p-2 mb-3" rows="4"></textarea>
+      <div class="flex justify-end gap-2">
+        <button id="reply-cancel" class="px-3 py-1 border rounded">Cancel</button>
+        <button id="reply-send" class="px-3 py-1 bg-[#06263a] text-white rounded">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <style>
+    /* Dim the whole page by reducing brightness when a modal is open */
+  .page-dim { filter: brightness(0.60); transition: filter 0.18s ease; }
+  /* Modal card shading to make popups stand out */
+  .modal-card { box-shadow: 0 12px 30px rgba(2,6,23,0.18); border: 1px solid rgba(2,6,23,0.06); }
+  </style>
+
+  <!-- Reply success modal (shown after sending a reply) -->
+  <div id="replySuccessModal" class="fixed inset-0 flex items-center justify-center bg-transparent hidden">
+    <div class="bg-white rounded-lg p-6 w-full max-w-md text-[#07203b] modal-card">
+      <div class="flex justify-between items-start">
+        <h3 class="text-lg font-semibold">Berhasil</h3>
+      </div>
+      <p class="mt-4">Balasan berhasil dikirim.</p>
+    </div>
+  </div>
+
+  <!-- Delete success modal (shown after deleting a confession or bulk delete) -->
+  <div id="deleteSuccessModal" class="fixed inset-0 flex items-center justify-center bg-transparent hidden">
+    <div class="bg-white rounded-lg p-6 w-full max-w-md text-[#07203b] modal-card">
+      <div class="flex justify-between items-start">
+        <h3 class="text-lg font-semibold">Berhasil</h3>
+      </div>
+      <p id="deleteSuccessText" class="mt-4">Pesan berhasil dihapus.</p>
+    </div>
+  </div>
+
+  <!-- Confirmation modal (replaces native confirm()) -->
+  <div id="confirmModal" class="fixed inset-0 flex items-center justify-center bg-transparent hidden">
+    <div class="bg-white rounded-lg p-6 w-full max-w-md text-[#07203b] modal-card">
+      <div class="flex justify-between items-start">
+        <h3 id="confirmModalTitle" class="text-lg font-semibold">Konfirmasi</h3>
+        <button id="confirmModalClose" class="text-gray-500 hover:text-gray-700">&times;</button>
+      </div>
+      <p id="confirmModalText" class="mt-4">Apakah Anda yakin?</p>
+      <div class="mt-4 text-right">
+        <button id="confirmModalCancel" class="px-4 py-2 border rounded mr-2">Cancel</button>
+        <button id="confirmModalOk" class="px-4 py-2 bg-[#07203b] text-white rounded">OK</button>
+      </div>
+    </div>
+  </div>
+
+  
+  <div id="laravel-data" style="display:none"
+       data-json="{&amp;quot;apiBase&amp;quot;:&amp;quot;http://127.0.0.1:8000/api&amp;quot;,&amp;quot;userId&amp;quot;:null,&amp;quot;confessions&amp;quot;:null}"></div>
+  <script>
+    document.addEventListener('DOMContentLoaded', function(){
+      const copyBtn = document.getElementById('copyShare');
+      if(copyBtn){
+      copyBtn.addEventListener('click', function(){
+          const input = document.getElementById('shareUrl');
+          if(!input) return;
+          const text = input.value;
+          const shareLink = document.getElementById('shareLink');
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(() => {
+              copyBtn.textContent = 'Copied';
+              if (shareLink) { shareLink.href = text; shareLink.classList.remove('hidden'); }
+              setTimeout(()=> copyBtn.textContent = 'Copy', 2000);
+            }).catch(()=>{
+              // fallback to execCommand
+              try{
+                input.select();
+                input.setSelectionRange(0, 99999);
+                document.execCommand('copy');
+                copyBtn.textContent = 'Copied';
+                if (shareLink) { shareLink.href = text; shareLink.classList.remove('hidden'); }
+                setTimeout(()=> copyBtn.textContent = 'Copy', 2000);
+              }catch(e){
+                window.prompt('Copy this URL', text);
+              }
+            });
+          } else {
+            try{
+              input.select();
+              input.setSelectionRange(0, 99999);
+              document.execCommand('copy');
+              copyBtn.textContent = 'Copied';
+              if (shareLink) { shareLink.href = text; shareLink.classList.remove('hidden'); }
+              setTimeout(()=> copyBtn.textContent = 'Copy', 2000);
+            }catch(e){
+              window.prompt('Copy this URL', text);
+            }
+          }
+        });
+      }
+    });
+  </script>
+    </main>
+  </div>
+</body>
+</html>

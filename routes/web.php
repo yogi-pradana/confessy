@@ -19,8 +19,12 @@ Route::get('/register', function () {
 })->name('register');
 
 // Protected dashboard (Sanctum)
+use App\Models\Confession;
+
 Route::middleware(['auth:sanctum'])->get('/dashboard', function () {
-    return view('dashboard');
+    // provide initial confessions to the view so the Vue dashboard can render immediately
+    $initialConfessions = Confession::with('replies')->where('user_id', Auth::id())->get();
+    return view('dashboard', ['initialConfessions' => $initialConfessions]);
 })->name('dashboard');
 
 // Logout route (web) - revoke token if provided, otherwise logout session
